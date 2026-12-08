@@ -2,6 +2,10 @@
 
 Open `ScreenGrab.exe` to take screenshots or record the screen. The portable ZIP contains the executable and its companion `ScreenGrab.Video.dll`. Extract both into the same folder. In the source workspace, the built app is in `dist`. The app runs on x64 Windows 10 version 2004 or later and Windows 11 with .NET Framework 4.8 and Windows Media Foundation. Windows N editions need the Media Feature Pack for video.
 
+## Install and start with Windows
+
+Run `install.cmd` from the project folder (after `build.cmd`) or from an extracted ZIP. It copies ScreenGrab to `%LOCALAPPDATA%\Programs\ScreenGrab`, adds a Start Menu shortcut, and registers ScreenGrab to start at sign-in. At sign-in it starts with `--background`, which puts it in the notification area without opening the window, and the shortcuts are ready. Turn startup on or off with **Start with Windows** in the tray menu. `uninstall.cmd` removes the app, shortcut, and startup entry and keeps your captures.
+
 ## Capture and mark up
 
 Choose **Screenshot**, select **Full screen** or **Selected area**, and press the capture button. Full screen includes all connected displays. For an area, drag across the frozen desktop and release to capture. Press **Esc** to cancel.

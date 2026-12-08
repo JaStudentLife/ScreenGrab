@@ -17,7 +17,8 @@ using Drawing = System.Drawing;
 
 namespace ScreenGrab {
     internal static class Program {
-        [STAThread] public static void Main() {
+        [STAThread] public static void Main(string[] args) {
+            bool background = args.Any(a => String.Equals(a,"--background",StringComparison.OrdinalIgnoreCase));
             bool first;
             using (var signal = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\ScreenGrab.Open.9AF1"))
             using (var instance = new Mutex(true,@"Local\ScreenGrab.Instance.9AF1",out first)) {
@@ -29,9 +30,25 @@ namespace ScreenGrab {
                         var listen = ThreadPool.RegisterWaitForSingleObject(signal,delegate {
                             app.Dispatcher.BeginInvoke((Action)controller.ShowStudio);
                         },null,-1,false);
-                        try { controller.Start(); app.Run(); } finally { listen.Unregister(null); }
+                        try { controller.Start(!background); app.Run(); } finally { listen.Unregister(null); }
                     }
                 } catch (Exception ex) { UI.Error("ScreenGrab could not start. " + ex.Message); }
+            }
+        }
+    }
+
+    internal static class Startup {
+        const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "ScreenGrab";
+        static string Command { get { return "\"" + Process.GetCurrentProcess().MainModule.FileName + "\" --background"; } }
+        public static bool Enabled {
+            get {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key))
+                    return key != null && String.Equals(key.GetValue(Name) as string,Command,StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        public static void Set(bool enabled) {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key)) {
+                if (enabled) key.SetValue(Name,Command); else key.DeleteValue(Name,false);
             }
         }
     }
@@ -58,7 +75,7 @@ namespace ScreenGrab {
             this.app = app;
             Files = new Files(root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ScreenGrab"));
         }
-        public void Start() {
+        public void Start(bool show = true) {
             Files.PruneTransfers();
             cleanup.Tick += delegate { Files.PruneTransfers(); };
             cleanup.Start();
@@ -72,14 +89,19 @@ namespace ScreenGrab {
             menu.Items.Add("Record selected area…",null,delegate { Begin(true,true); });
             stopMenu = (Forms.ToolStripMenuItem)menu.Items.Add("Stop recording",null,delegate { StopRecording(); });
             stopMenu.Enabled = false; menu.Items.Add(new Forms.ToolStripSeparator());
+            var autostart = new Forms.ToolStripMenuItem("Start with Windows") { Checked = Startup.Enabled, CheckOnClick = false };
+            autostart.Click += delegate { UI.Try(delegate { Startup.Set(!Startup.Enabled); autostart.Checked = Startup.Enabled; }); };
+            menu.Opening += delegate { autostart.Checked = Startup.Enabled; };
+            menu.Items.Add(autostart);
             menu.Items.Add("Quit ScreenGrab",null,delegate { Quit(); });
             trayIcon = UI.AppIcon();
             tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "ScreenGrab", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += delegate(object s, Forms.MouseEventArgs e) { if (e.Button == Forms.MouseButtons.Left) ShowStudio(); };
-            ShowStudio();
+            if (show) ShowStudio();
+            else new WindowInteropHelper(studio).EnsureHandle();
         }
         void RegisterShortcuts() {
-            source = (HwndSource)PresentationSource.FromVisual(studio);
+            source = HwndSource.FromHwnd(new WindowInteropHelper(studio).Handle);
             source.AddHook(OnMessage);
             var unavailable = new List<string>();
             for (int i = 3; i <= 6; i++) {
